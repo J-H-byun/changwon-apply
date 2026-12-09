@@ -52,6 +52,23 @@ def _phone(s):
     return ""
 
 
+def R(t):
+    return f"**{t}** :red[*]"
+
+
+시도 = st.session_state.get("tried", False)
+
+
+현재빠짐 = []
+
+
+def 표시(항목, 빠짐, 문구="입력 필요"):
+    if 빠짐:
+        현재빠짐.append(항목)
+    if 시도 and 빠짐:
+        st.markdown(f"<div style='color:#e03131;font-size:12.5px;margin:-10px 0 6px;'>{문구}</div>", unsafe_allow_html=True)
+
+
 st.markdown(f"<div style='text-align:center;font-size:22px;font-weight:700;margin-top:4px;'>활동지원사 "
             f"{'지원' if 공고번호 else '상시 등록'}</div>"
             f"<div style='text-align:center;font-size:13px;color:#868e96;margin-bottom:14px;'>{ORG}"
@@ -62,19 +79,32 @@ if st.session_state.get("apply_done"):
     st.caption("담당자 확인 후 연락 예정" + (f" · 문의 {PHONE}" if PHONE else ""))
     st.stop()
 
+st.markdown("<div style='text-align:right;font-size:12.5px;color:#868e96;'><span style='color:#e03131;'>*</span> 필수 입력</div>",
+            unsafe_allow_html=True)
 st.markdown("#### 인적사항")
 c1, c2 = st.columns(2)
-이름 = c1.text_input("이름", max_chars=20)
-출생 = c2.selectbox("출생연도", list(range(datetime.date.today().year - 18, 1939, -1)), index=None, placeholder="선택")
+with c1:
+    이름 = st.text_input(R("이름"), max_chars=20)
+    표시("이름", not 이름.strip())
+with c2:
+    출생 = st.selectbox(R("출생연도"), list(range(datetime.date.today().year - 18, 1939, -1)), index=None, placeholder="선택")
+    표시("출생연도", not 출생, "선택 필요")
 c1, c2 = st.columns(2)
-성별 = c1.radio("성별", ["여", "남"], horizontal=True, index=None)
-연락처 = c2.text_input("연락처", placeholder="010-0000-0000", max_chars=13)
+with c1:
+    성별 = st.radio(R("성별"), ["여", "남"], horizontal=True, index=None)
+    표시("성별", not 성별, "선택 필요")
+with c2:
+    연락처 = st.text_input(R("연락처"), placeholder="010-0000-0000", max_chars=13)
+    표시("연락처", not _phone(연락처), "010-0000-0000 형식 입력" if 연락처.strip() else "입력 필요")
 c1, c2 = st.columns(2)
-구 = c1.selectbox("거주지역", 지역, index=None, placeholder="선택")
+with c1:
+    구 = st.selectbox(R("거주지역"), 지역, index=None, placeholder="선택")
+    표시("거주지역", not 구, "선택 필요")
 동 = c2.text_input("동 (선택)", max_chars=20)
 
 st.markdown("#### 자격사항")
-구분 = st.radio("구분", ["신입", "경력"], horizontal=True, index=None)
+구분 = st.radio(R("구분"), ["신입", "경력"], horizontal=True, index=None)
+표시("구분", not 구분, "선택 필요")
 경력, 실습 = "", ""
 if 구분 == "경력":
     c1, c2 = st.columns(2)
@@ -82,28 +112,37 @@ if 구분 == "경력":
     월 = c2.number_input("경력 (개월)", 0, 11, 0)
     경력 = f"{년}년 {월}개월"
 elif 구분 == "신입":
-    실습 = st.radio("실습 이수 여부", ["이수", "미이수"], horizontal=True, index=None) or ""
-이중 = st.radio("타 기관 근무 (이중근로)", ["없음", "있음"], horizontal=True, index=None)
+    실습 = st.radio(R("실습 이수 여부"), ["이수", "미이수"], horizontal=True, index=None) or ""
+    표시("실습 이수 여부", not 실습, "선택 필요")
+이중 = st.radio(R("타 기관 근무 (이중근로)"), ["없음", "있음"], horizontal=True, index=None)
+표시("이중근로", not 이중, "선택 필요")
 이중시간 = st.number_input("타 기관 월 근무시간", 0, 300, 0) if 이중 == "있음" else 0
 
 st.markdown("#### 근무 희망")
-가능요일 = st.pills("가능 요일 (복수 선택)", 요일, selection_mode="multi") or []
+가능요일 = st.pills(R("가능 요일") + " (복수 선택)", 요일, selection_mode="multi") or []
+표시("가능 요일", not 가능요일, "1개 이상 선택 필요")
 c1, c2 = st.columns(2)
-시작 = c1.selectbox("시작 시간", 시각, index=None, placeholder="선택")
-종료 = c2.selectbox("종료 시간", 시각, index=None, placeholder="선택")
+with c1:
+    시작 = st.selectbox(R("시작 시간"), 시각, index=None, placeholder="선택")
+    표시("시작 시간", not 시작, "선택 필요")
+with c2:
+    종료 = st.selectbox(R("종료 시간"), 시각, index=None, placeholder="선택")
+    표시("종료 시간", not 종료, "선택 필요")
 if 시작 and 종료 and 종료 <= 시작:
     st.caption("종료 시간이 시작 시간보다 이르면 다음 날 종료로 접수")
-c1, c2 = st.columns(2)
-시간상세 = c1.text_input("시간 비고 (선택)", placeholder="예: 화·목은 오후만 가능", max_chars=50)
-희망량 = c2.text_input("희망 근무량 (선택)", placeholder="예: 주 20시간", max_chars=30)
-자차 = st.radio("자차 운행", ["가능", "불가"], horizontal=True, index=None)
+시간상세 = st.text_input("시간 비고 (선택)", placeholder="예: 화·목은 오후만 가능", max_chars=50)
+자차 = st.radio(R("자차 운행"), ["가능", "불가"], horizontal=True, index=None)
+표시("자차 운행", not 자차, "선택 필요")
 기타 = st.text_area("기타 사항 (선택)", max_chars=500, height=90)
 
 st.markdown("#### 개인정보 수집·이용 동의")
 st.caption(f"수집 항목: 이름, 출생연도, 성별, 연락처, 거주지역, 자격·근무 희망 사항 · 이용 목적: 활동지원 이용자 매칭 및 연락 · "
            f"보유 기간: 접수일로부터 6개월 (기간 경과 후 파기) · 동의를 거부할 수 있으며, 거부 시 지원 접수 불가 · 수집 기관: {ORG or '-'}")
-동의 = st.checkbox("개인정보 수집·이용 동의 (필수)")
+동의 = st.checkbox(R("개인정보 수집·이용 동의"))
+표시("개인정보 동의", not 동의, "동의 필요")
 
+if 시도 and 현재빠짐:
+    st.error("미입력 항목: " + ", ".join(현재빠짐))
 if st.button("제출", type="primary", use_container_width=True):
     전화 = _phone(연락처)
     빠짐 = [n for n, v in (("이름", 이름.strip()), ("출생연도", 출생), ("성별", 성별), ("연락처", 전화), ("거주지역", 구),
@@ -111,15 +150,16 @@ if st.button("제출", type="primary", use_container_width=True):
                            ("자차 운행", 자차)) if not v]
     if 구분 == "신입" and not 실습:
         빠짐.append("실습 이수 여부")
+    if not 동의:
+        빠짐.append("개인정보 동의")
     if 빠짐:
-        st.error("입력 필요: " + ", ".join(빠짐) + (" (연락처 형식 확인)" if "연락처" in 빠짐 and 연락처 else ""))
-    elif not 동의:
-        st.error("개인정보 수집·이용 동의 필요")
+        st.session_state["tried"] = True
+        st.rerun()
     else:
         now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")
         row = [now, "공고" if 공고번호 else "상시", 공고번호, 이름.strip(), str(출생), 성별, 전화,
                f"{구} {동.strip()}".strip(), 구분, 경력, 실습, 이중, str(이중시간) if 이중 == "있음" else "",
-               ",".join(d for d in 요일 if d in 가능요일), f"{시작}~{종료}" + (" (익일)" if 종료 <= 시작 else ""), 시간상세.strip(), 희망량.strip(), 자차, 기타.strip(),
+               ",".join(d for d in 요일 if d in 가능요일), f"{시작}~{종료}" + (" (익일)" if 종료 <= 시작 else ""), 시간상세.strip(), "", 자차, 기타.strip(),
                now, "접수", "", "", ""]
         try:
             with st.spinner("제출 중"):
