@@ -49,7 +49,7 @@ def _공고(n):
         d = dict(zip(h, r + [""] * (len(h) - len(r))))
         if d.get("공고번호", "").strip() == n:
             return {k: d.get(k, "") for k in ("상태", "지역", "동", "요일", "시작", "종료", "월시간", "자차필요", "내용", "일정", "장애유형", "주요서비스",
-                                       "이용자성별", "이용자출생")}
+                                       "이용자성별", "이용자출생", "일정비고")}
     return None
 
 
@@ -58,19 +58,40 @@ def _분(t):
     return int(m.group(1)) * 60 + int(m.group(2)) if m else None
 
 
+def _요일표기(ds):
+    idx = sorted(요일.index(d) for d in ds)
+    out, i = [], 0
+    while i < len(idx):
+        j = i
+        while j + 1 < len(idx) and idx[j + 1] == idx[j] + 1:
+            j += 1
+        out.append(f"{요일[idx[i]]}~{요일[idx[j]]}" if j - i >= 2 else "·".join(요일[k] for k in idx[i:j + 1]))
+        i = j + 1
+    return "·".join(out)
+
+
 def _일정문구(p):
-    """'토요일 09:00~17:00(8시간) / 월·수요일 09:00~13:00(4시간)'"""
+    """같은 요일 한 줄 · 시간 구성이 같은 요일끼리 합침: '월~금요일 07:00~09:00, 15:00~17:00(하루 4시간)'"""
     g = re.findall(r"([월화수목금토일])\s*(\d{1,2}:\d{2})~(\d{1,2}:\d{2})", p.get("일정", ""))
     if not g:
         g = [(d, p.get("시작", ""), p.get("종료", "")) for d in p.get("요일", "").split(",") if d]
+    날 = {}
+    for d, a, b in g:
+        날.setdefault(d, set()).add((a, b))
     묶음 = {}
-    for d, a, b in sorted(g, key=lambda x: (요일.index(x[0]), x[1])):
-        묶음.setdefault((a, b), []).append(d)
+    for d in sorted(날, key=요일.index):
+        묶음.setdefault(tuple(sorted(날[d])), []).append(d)
     out = []
-    for (a, b), ds in 묶음.items():
-        x, y = _분(a), _분(b)
-        h = round(((y if y > x else y + 1440) - x) / 60, 1) if x is not None and y is not None else 0
-        out.append("·".join(ds) + f"요일 {a}~{b}" + (f"({int(h) if h == int(h) else h}시간)" if h else ""))
+    for ts, ds in sorted(묶음.items(), key=lambda x: 요일.index(x[1][0])):
+        m = 0
+        for a, b in ts:
+            x, y = _분(a), _분(b)
+            if x is not None and y is not None:
+                m += (y if y > x else y + 1440) - x
+        h = round(m / 60, 1)
+        hs = f"{int(h) if h == int(h) else h}시간"
+        out.append(f"{_요일표기(ds)}요일 " + ", ".join(f"{a}~{b}" for a, b in ts)
+                   + (f"({'하루 ' if len(ds) > 1 else ''}{hs})" if h else ""))
     return " / ".join(out)
 
 
@@ -146,7 +167,8 @@ if 공고:
                                 ", ".join(t + "장애" for t in 공고["장애유형"].split(",") if t)) if x)
     줄 = [("이용자", 인적), ("서비스 지역", (공고["지역"] + " " + 공고["동"]).strip()),
          ("서비스 내용", _서비스줄(공고["주요서비스"])),
-         ("서비스 시간", _일정문구(공고).replace(" / ", "\n") + (f"\n월 {공고['월시간']}시간" if 공고["월시간"] else "")),
+         ("서비스 시간", _일정문구(공고).replace(" / ", "\n") + (f"\n{공고['일정비고']}" if 공고["일정비고"] else "")
+          + (f"\n월 {공고['월시간']}시간" if 공고["월시간"] else "")),
          ("자차", "운행 필요" if 공고["자차필요"] == "필요" else "")]
     행 = "".join(f"<tr><th>{k}</th><td>{html.escape(v).replace(chr(10), '<br>')}</td></tr>" for k, v in 줄 if v)
     문구 = (f"<div class='gg-note'>{html.escape(공고['내용']).replace(chr(10), '<br>')}</div>" if 공고["내용"] else "")
