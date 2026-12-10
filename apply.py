@@ -39,7 +39,7 @@ def _sh():
 
 @st.cache_data(ttl=120, show_spinner=False)
 def _공고(n):
-    """공고 탭에서 해당 번호 1건만 (공개 항목만 반환 · 이용자 약칭·특성·메모 제외)"""
+    """공고 탭에서 해당 번호 1건만 (공개 항목만 반환 · 이용자 성명·특성·메모 제외)"""
     try:
         vals = _sh().worksheet("공고").get_all_values()
     except Exception:
