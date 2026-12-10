@@ -30,10 +30,39 @@ st.markdown("<style>[data-testid='stToolbar'], [data-testid='stHeaderActionEleme
 
 
 @st.cache_resource(show_spinner=False)
-def _ws():
+def _sh():
     creds = Credentials.from_service_account_info(dict(st.secrets["gcp_service_account"]),
                                                   scopes=["https://www.googleapis.com/auth/spreadsheets"])
-    sh = gspread.authorize(creds).open_by_key(str(CFG["sheet_id"]).strip())
+    return gspread.authorize(creds).open_by_key(str(CFG["sheet_id"]).strip())
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def _공고(n):
+    """공고 탭에서 해당 번호 1건만 (공개 항목만 반환 · 이용자 약칭·특성·메모 제외)"""
+    try:
+        vals = _sh().worksheet("공고").get_all_values()
+    except Exception:
+        return None
+    h = vals[0] if vals else []
+    for r in vals[1:]:
+        d = dict(zip(h, r + [""] * (len(h) - len(r))))
+        if d.get("공고번호", "").strip() == n:
+            return {k: d.get(k, "") for k in ("상태", "지역", "요일", "시작", "종료", "월시간", "자차필요", "내용", "일정", "장애유형", "주요서비스")}
+    return None
+
+
+def _일정문구(p):
+    g = re.findall(r"([월화수목금토일])\s*(\d{1,2}:\d{2})~(\d{1,2}:\d{2})", p.get("일정", ""))
+    if not g:
+        g = [(d, p.get("시작", ""), p.get("종료", "")) for d in p.get("요일", "").split(",") if d]
+    묶음 = {}
+    for d, a, b in sorted(g, key=lambda x: (요일.index(x[0]), x[1])):
+        묶음.setdefault((a, b), []).append(d)
+    return " / ".join("·".join(ds) + f" {a}~{b}" for (a, b), ds in 묶음.items())
+
+
+def _ws():
+    sh = _sh()
     try:
         ws = sh.worksheet("지원서")
     except gspread.WorksheetNotFound:
@@ -79,6 +108,30 @@ if st.session_state.get("apply_done"):
     st.caption("담당자 확인 후 연락 예정" + (f" · 문의 {PHONE}" if PHONE else ""))
     st.stop()
 
+공고 = _공고(공고번호) if 공고번호 else None
+if 공고 and 공고["상태"] != "모집중":
+    st.info("모집이 마감된 공고")
+    st.link_button("상시 등록으로 지원", "https://support-worker-apply.streamlit.app", use_container_width=True)
+    st.stop()
+if 공고:
+    with st.container(border=True):
+        st.markdown("**공고 내용**")
+        줄 = [("지역", 공고["지역"]), ("근무 일정", _일정문구(공고)), ("월 시간", (공고["월시간"] + "시간") if 공고["월시간"] else ""),
+             ("장애유형", 공고["장애유형"].replace(",", ", ")), ("주요 서비스", 공고["주요서비스"].replace(" / ", "\n")),
+             ("자차", "필요" if 공고["자차필요"] == "필요" else "")]
+        for k, v in 줄:
+            if v:
+                c1, c2 = st.columns([1, 3])
+                c1.markdown(f"<span style='color:#868e96;font-size:14px;'>{k}</span>", unsafe_allow_html=True)
+                c2.markdown(v.replace("\n", "  \n"))
+        if 공고["내용"]:
+            st.caption(공고["내용"])
+elif 공고번호:
+    st.caption("공고 정보 확인 불가 · 지원서는 정상 접수")
+
+if 공고:
+    확인 = st.checkbox(R("공고 내용(장애유형·주요 서비스·근무 일정) 확인"))
+    표시("공고 내용 확인", not 확인, "확인 필요")
 st.markdown("<div style='text-align:right;font-size:12.5px;color:#868e96;'><span style='color:#e03131;'>*</span> 필수 입력</div>",
             unsafe_allow_html=True)
 st.markdown("#### 인적사항")
@@ -150,6 +203,8 @@ if st.button("제출", type="primary", use_container_width=True):
                            ("자차 운행", 자차)) if not v]
     if 구분 == "신입" and not 실습:
         빠짐.append("실습 이수 여부")
+    if 공고 and not 확인:
+        빠짐.append("공고 내용 확인")
     if not 동의:
         빠짐.append("개인정보 동의")
     if 빠짐:
