@@ -25,7 +25,7 @@ ORG = str(CFG.get("org_name", "") or "")
 PHONE = str(CFG.get("phone", "") or "")
 공고번호 = str(st.query_params.get("n", "") or "").strip()[:30]
 
-st.set_page_config(page_title="활동지원사 지원", page_icon="📝", layout="centered")
+st.set_page_config(page_title="활동지원사 지원", layout="centered")
 st.markdown("<style>[data-testid='stToolbar'], [data-testid='stHeaderActionElements'], [data-testid='stMainMenu'] "
             "{display:none !important;}</style>", unsafe_allow_html=True)
 
@@ -180,10 +180,10 @@ if 공고:
                 ".gg-note{margin-top:8px;padding-top:8px;border-top:1px solid #f1f3f5;color:#495057;font-size:14px;}</style>"
                 f"<div class='gg'><div class='gg-t'>활동지원사 구인 안내</div><table>{행}</table>{문구}</div>", unsafe_allow_html=True)
 elif 공고번호:
-    st.caption("공고 정보 확인 불가 · 지원서는 정상 접수")
+    st.caption("공고 정보 확인 불가")
 
 if 공고:
-    확인 = st.checkbox(R("구인 안내(이용자·서비스 내용·시간) 확인"))
+    확인 = st.checkbox(R("구인 안내 확인"))
     표시("공고 내용 확인", not 확인, "확인 필요")
 st.markdown("<div style='text-align:right;font-size:12.5px;color:#868e96;'><span style='color:#e03131;'>*</span> 필수 입력</div>",
             unsafe_allow_html=True)
@@ -235,8 +235,8 @@ with c2:
     종료 = st.selectbox(R("종료 시간"), 시각, index=None, placeholder="선택")
     표시("종료 시간", not 종료, "선택 필요")
 if 시작 and 종료 and 종료 <= 시작:
-    st.caption("종료 시간이 시작 시간보다 이르면 다음 날 종료로 접수")
-시간상세 = st.text_input("시간 비고 (선택)", placeholder="예: 화·목은 오후만 가능", max_chars=50)
+    st.caption("익일 종료")
+시간상세 = st.text_input("시간 비고 (선택)", max_chars=50)
 자차 = st.radio(R("자차 운행"), ["가능", "불가"], horizontal=True, index=None)
 표시("자차 운행", not 자차, "선택 필요")
 기타 = st.text_area("기타 사항 (선택)", max_chars=500, height=90)
