@@ -70,11 +70,15 @@ def _요일표기(ds):
     return "·".join(out)
 
 
-def _일정문구(p):
-    """같은 요일 한 줄 · 시간 구성이 같은 요일끼리 합침: '월~금요일 07:00~09:00, 15:00~17:00(하루 4시간)'"""
+def _공고슬롯(p):
     g = re.findall(r"([월화수목금토일])\s*(\d{1,2}:\d{2})~(\d{1,2}:\d{2})", p.get("일정", ""))
     if not g:
         g = [(d, p.get("시작", ""), p.get("종료", "")) for d in p.get("요일", "").split(",") if d]
+    return [(d, a, b) for d, a, b in g if a and b]
+
+
+def _슬롯문구(g, 시간표시=True):
+    """같은 요일 한 줄 · 시간 구성이 같은 요일끼리 합침 → ['월~금요일 07:00~09:00, 15:00~17:00(하루 4시간)', ...]"""
     날 = {}
     for d, a, b in g:
         날.setdefault(d, set()).add((a, b))
@@ -91,8 +95,44 @@ def _일정문구(p):
         h = round(m / 60, 1)
         hs = f"{int(h) if h == int(h) else h}시간"
         out.append(f"{_요일표기(ds)}요일 " + ", ".join(f"{a}~{b}" for a, b in ts)
-                   + (f"({'하루 ' if len(ds) > 1 else ''}{hs})" if h else ""))
-    return " / ".join(out)
+                   + (f"({'하루 ' if len(ds) > 1 else ''}{hs})" if (h and 시간표시) else ""))
+    return out
+
+
+def _일정문구(p):
+    return " / ".join(_슬롯문구(_공고슬롯(p)))
+
+
+def _시간입력():
+    """요일 + 시작·종료 → [시간대 추가] 반복 · 추가 안 한 현재 선택도 포함해 반환"""
+    S = st.session_state.setdefault("slots", [])
+    v = st.session_state.get("sv", 0)
+    요 = st.pills(R("가능 요일") + " (복수 선택)", 요일, selection_mode="multi", key=f"d{v}") or []
+    c1, c2 = st.columns(2)
+    시작 = c1.selectbox(R("시작 시간"), 시각, index=None, placeholder="선택", key=f"s{v}")
+    종료 = c2.selectbox(R("종료 시간"), 시각, index=None, placeholder="선택", key=f"e{v}")
+    유효 = bool(요 and 시작 and 종료 and 시작 != 종료)
+    if 시작 and 종료 and 종료 < 시작:
+        st.caption("익일 종료")
+    if st.button("시간대 추가", key=f"add{v}", disabled=not 유효):
+        for d in 요:
+            if (d, 시작, 종료) not in S:
+                S.append((d, 시작, 종료))
+        st.session_state["sv"] = v + 1
+        st.rerun()
+    if S:
+        묶음 = {}
+        for d, a, b in S:
+            묶음.setdefault((a, b), []).append(d)
+        for i, ((a, b), ds) in enumerate(묶음.items()):
+            x1, x2 = st.columns([5, 1], vertical_alignment="center")
+            x1.markdown(f"**{_요일표기(ds)}** &nbsp; {a} \\~ {b}")
+            if x2.button("삭제", key=f"rm{i}_{v}", type="tertiary"):
+                S[:] = [x for x in S if not ((x[1], x[2]) == (a, b) and x[0] in ds)]
+                st.session_state["sv"] = v + 1
+                st.rerun()
+    대기 = [(d, 시작, 종료) for d in 요] if 유효 else []
+    return S + [x for x in 대기 if x not in S]
 
 
 def _서비스줄(s):
@@ -225,17 +265,14 @@ elif 구분 == "신입":
 이중시간 = st.number_input("타 기관 월 근무시간", 0, 300, 0) if 이중 == "있음" else 0
 
 st.markdown("#### 근무 희망")
-가능요일 = st.pills(R("가능 요일") + " (복수 선택)", 요일, selection_mode="multi") or []
-표시("가능 요일", not 가능요일, "1개 이상 선택 필요")
-c1, c2 = st.columns(2)
-with c1:
-    시작 = st.selectbox(R("시작 시간"), 시각, index=None, placeholder="선택")
-    표시("시작 시간", not 시작, "선택 필요")
-with c2:
-    종료 = st.selectbox(R("종료 시간"), 시각, index=None, placeholder="선택")
-    표시("종료 시간", not 종료, "선택 필요")
-if 시작 and 종료 and 종료 <= 시작:
-    st.caption("익일 종료")
+공고시간 = _공고슬롯(공고) if 공고 else []
+동일 = bool(공고시간) and st.checkbox("이용자 요청 시간과 동일한 시간대에 근무 가능", key="same")
+if 동일:
+    st.markdown(" · ".join(_슬롯문구(공고시간)).replace("~", "\\~"))
+    가능 = list(공고시간)
+else:
+    가능 = _시간입력()
+표시("가능 시간", not 가능, "요일·시간 선택 필요")
 시간상세 = st.text_input("시간 비고 (선택)", max_chars=50)
 자차 = st.radio(R("자차 운행"), ["가능", "불가"], horizontal=True, index=None)
 표시("자차 운행", not 자차, "선택 필요")
@@ -252,8 +289,7 @@ if 시도 and 현재빠짐:
 if st.button("제출", type="primary", use_container_width=True):
     전화 = _phone(연락처)
     빠짐 = [n for n, v in (("이름", 이름.strip()), ("출생연도", 출생), ("성별", 성별), ("연락처", 전화), ("거주지역", 구),
-                           ("구분", 구분), ("이중근로", 이중), ("가능 요일", 가능요일), ("시작 시간", 시작), ("종료 시간", 종료),
-                           ("자차 운행", 자차)) if not v]
+                           ("구분", 구분), ("이중근로", 이중), ("가능 시간", 가능), ("자차 운행", 자차)) if not v]
     if 구분 == "신입" and not 실습:
         빠짐.append("실습 이수 여부")
     if 공고 and not 확인:
@@ -265,9 +301,18 @@ if st.button("제출", type="primary", use_container_width=True):
         st.rerun()
     else:
         now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")
+        가능 = sorted(set(가능), key=lambda x: (요일.index(x[0]), x[1]))
+        시간들 = {(a, b) for _, a, b in 가능}
+        if len(시간들) == 1:
+            a, b = next(iter(시간들))
+            가능시간대 = f"{a}~{b}" + (" (익일)" if b <= a else "")
+        else:
+            가능시간대 = ", ".join(f"{d} {a}~{b}" for d, a, b in 가능)
+        가능요일 = ",".join(d for d in 요일 if d in {x[0] for x in 가능})
+        비고 = ("공고 시간 동일" + (" / " if 시간상세.strip() else "") if 동일 else "") + 시간상세.strip()
         row = [now, "공고" if 공고번호 else "상시", 공고번호, 이름.strip(), str(출생), 성별, 전화,
                f"{구} {동.strip()}".strip(), 구분, 경력, 실습, 이중, str(이중시간) if 이중 == "있음" else "",
-               ",".join(d for d in 요일 if d in 가능요일), f"{시작}~{종료}" + (" (익일)" if 종료 <= 시작 else ""), 시간상세.strip(), "", 자차, 기타.strip(),
+               가능요일, 가능시간대, 비고, "", 자차, 기타.strip(),
                now, "접수", "", "", ""]
         try:
             with st.spinner("제출 중"):
