@@ -48,18 +48,43 @@ def _공고(n):
     for r in vals[1:]:
         d = dict(zip(h, r + [""] * (len(h) - len(r))))
         if d.get("공고번호", "").strip() == n:
-            return {k: d.get(k, "") for k in ("상태", "지역", "요일", "시작", "종료", "월시간", "자차필요", "내용", "일정", "장애유형", "주요서비스")}
+            return {k: d.get(k, "") for k in ("상태", "지역", "동", "요일", "시작", "종료", "월시간", "자차필요", "내용", "일정", "장애유형", "주요서비스",
+                                       "이용자성별", "이용자출생")}
     return None
 
 
+def _분(t):
+    m = re.match(r"(\d{1,2}):(\d{2})", t or "")
+    return int(m.group(1)) * 60 + int(m.group(2)) if m else None
+
+
 def _일정문구(p):
+    """'토요일 09:00~17:00(8시간) / 월·수요일 09:00~13:00(4시간)'"""
     g = re.findall(r"([월화수목금토일])\s*(\d{1,2}:\d{2})~(\d{1,2}:\d{2})", p.get("일정", ""))
     if not g:
         g = [(d, p.get("시작", ""), p.get("종료", "")) for d in p.get("요일", "").split(",") if d]
     묶음 = {}
     for d, a, b in sorted(g, key=lambda x: (요일.index(x[0]), x[1])):
         묶음.setdefault((a, b), []).append(d)
-    return " / ".join("·".join(ds) + f" {a}~{b}" for (a, b), ds in 묶음.items())
+    out = []
+    for (a, b), ds in 묶음.items():
+        x, y = _분(a), _분(b)
+        h = round(((y if y > x else y + 1440) - x) / 60, 1) if x is not None and y is not None else 0
+        out.append("·".join(ds) + f"요일 {a}~{b}" + (f"({int(h) if h == int(h) else h}시간)" if h else ""))
+    return " / ".join(out)
+
+
+def _서비스줄(s):
+    """'신체: 개인위생관리·체위변경 / 가사: 세탁' → '신체활동 (개인위생관리, 체위변경)\n가사활동 (세탁)'"""
+    명 = {"신체": "신체활동", "가사": "가사활동", "사회": "사회활동", "기타": "기타"}
+    out = []
+    for part in (s or "").split(" / "):
+        if not part.strip():
+            continue
+        k, _, v = part.partition(":")
+        세부 = [x.strip() for x in v.split("·") if x.strip()]
+        out.append(명.get(k.strip(), k.strip()) + (f" ({', '.join(세부)})" if 세부 else ""))
+    return "\n".join(out)
 
 
 def _ws():
@@ -115,24 +140,28 @@ if 공고 and 공고["상태"] != "모집중":
     st.link_button("상시 등록으로 지원", "https://support-worker-apply.streamlit.app", use_container_width=True)
     st.stop()
 if 공고:
-    줄 = [("지역", 공고["지역"]), ("근무 일정", _일정문구(공고).replace(" / ", "\n")),
-         ("월 시간", (공고["월시간"] + "시간") if 공고["월시간"] else ""),
-         ("장애유형", 공고["장애유형"].replace(",", ", ")), ("주요 서비스", 공고["주요서비스"].replace(" / ", "\n")),
-         ("자차", "필요" if 공고["자차필요"] == "필요" else "")]
+    성 = {"여": "여성", "남": "남성"}.get(공고["이용자성별"], "")
+    출 = 공고["이용자출생"]
+    인적 = " / ".join(x for x in (성 + (f"({출[2:4]}년생)" if len(출) == 4 else ""),
+                                ", ".join(t + "장애" for t in 공고["장애유형"].split(",") if t)) if x)
+    줄 = [("이용자", 인적), ("서비스 지역", (공고["지역"] + " " + 공고["동"]).strip()),
+         ("서비스 내용", _서비스줄(공고["주요서비스"])),
+         ("서비스 시간", _일정문구(공고).replace(" / ", "\n") + (f"\n월 {공고['월시간']}시간" if 공고["월시간"] else "")),
+         ("자차", "운행 필요" if 공고["자차필요"] == "필요" else "")]
     행 = "".join(f"<tr><th>{k}</th><td>{html.escape(v).replace(chr(10), '<br>')}</td></tr>" for k, v in 줄 if v)
     문구 = (f"<div class='gg-note'>{html.escape(공고['내용']).replace(chr(10), '<br>')}</div>" if 공고["내용"] else "")
     st.markdown("<style>.gg{border:1px solid #dee2e6;border-radius:10px;padding:14px 16px;margin-bottom:10px;}"
                 ".gg-t{font-weight:700;font-size:16px;margin-bottom:8px;}"
                 ".gg table{border-collapse:collapse;width:100%;border:none;}"
                 ".gg th,.gg td{border:none;padding:5px 0;vertical-align:top;font-size:15px;text-align:left;}"
-                ".gg th{color:#868e96;font-weight:400;width:84px;white-space:nowrap;}"
+                ".gg th{color:#868e96;font-weight:400;width:88px;white-space:nowrap;}.gg td{word-break:keep-all;}"
                 ".gg-note{margin-top:8px;padding-top:8px;border-top:1px solid #f1f3f5;color:#495057;font-size:14px;}</style>"
-                f"<div class='gg'><div class='gg-t'>공고 내용</div><table>{행}</table>{문구}</div>", unsafe_allow_html=True)
+                f"<div class='gg'><div class='gg-t'>활동지원사 구인 안내</div><table>{행}</table>{문구}</div>", unsafe_allow_html=True)
 elif 공고번호:
     st.caption("공고 정보 확인 불가 · 지원서는 정상 접수")
 
 if 공고:
-    확인 = st.checkbox(R("공고 내용(장애유형·주요 서비스·근무 일정) 확인"))
+    확인 = st.checkbox(R("구인 안내(이용자·서비스 내용·시간) 확인"))
     표시("공고 내용 확인", not 확인, "확인 필요")
 st.markdown("<div style='text-align:right;font-size:12.5px;color:#868e96;'><span style='color:#e03131;'>*</span> 필수 입력</div>",
             unsafe_allow_html=True)
