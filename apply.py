@@ -6,6 +6,7 @@
 Secrets: [apply] sheet_id, org_name, phone(선택) / [gcp_service_account]
 """
 import datetime
+import html
 import re
 
 import gspread
@@ -114,18 +115,19 @@ if 공고 and 공고["상태"] != "모집중":
     st.link_button("상시 등록으로 지원", "https://support-worker-apply.streamlit.app", use_container_width=True)
     st.stop()
 if 공고:
-    with st.container(border=True):
-        st.markdown("**공고 내용**")
-        줄 = [("지역", 공고["지역"]), ("근무 일정", _일정문구(공고)), ("월 시간", (공고["월시간"] + "시간") if 공고["월시간"] else ""),
-             ("장애유형", 공고["장애유형"].replace(",", ", ")), ("주요 서비스", 공고["주요서비스"].replace(" / ", "\n")),
-             ("자차", "필요" if 공고["자차필요"] == "필요" else "")]
-        for k, v in 줄:
-            if v:
-                c1, c2 = st.columns([1, 3])
-                c1.markdown(f"<span style='color:#868e96;font-size:14px;'>{k}</span>", unsafe_allow_html=True)
-                c2.markdown(v.replace("\n", "  \n"))
-        if 공고["내용"]:
-            st.caption(공고["내용"])
+    줄 = [("지역", 공고["지역"]), ("근무 일정", _일정문구(공고).replace(" / ", "\n")),
+         ("월 시간", (공고["월시간"] + "시간") if 공고["월시간"] else ""),
+         ("장애유형", 공고["장애유형"].replace(",", ", ")), ("주요 서비스", 공고["주요서비스"].replace(" / ", "\n")),
+         ("자차", "필요" if 공고["자차필요"] == "필요" else "")]
+    행 = "".join(f"<tr><th>{k}</th><td>{html.escape(v).replace(chr(10), '<br>')}</td></tr>" for k, v in 줄 if v)
+    문구 = (f"<div class='gg-note'>{html.escape(공고['내용']).replace(chr(10), '<br>')}</div>" if 공고["내용"] else "")
+    st.markdown("<style>.gg{border:1px solid #dee2e6;border-radius:10px;padding:14px 16px;margin-bottom:10px;}"
+                ".gg-t{font-weight:700;font-size:16px;margin-bottom:8px;}"
+                ".gg table{border-collapse:collapse;width:100%;border:none;}"
+                ".gg th,.gg td{border:none;padding:5px 0;vertical-align:top;font-size:15px;text-align:left;}"
+                ".gg th{color:#868e96;font-weight:400;width:84px;white-space:nowrap;}"
+                ".gg-note{margin-top:8px;padding-top:8px;border-top:1px solid #f1f3f5;color:#495057;font-size:14px;}</style>"
+                f"<div class='gg'><div class='gg-t'>공고 내용</div><table>{행}</table>{문구}</div>", unsafe_allow_html=True)
 elif 공고번호:
     st.caption("공고 정보 확인 불가 · 지원서는 정상 접수")
 
